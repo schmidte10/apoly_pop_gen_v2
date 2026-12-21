@@ -27,8 +27,8 @@ Some general filtering will be completed at the start. However, depending on ana
 
 Filtering steps can be found below as well as in the **filtering.sh** file in this repository. At each filtering stage it is import to record the number of remaining SNPs as well as individuals. 
 
-Starting number of SNPs **TBD** 
-Starting number of INDVs **TBD**
+Starting number of SNPs **26,591,988** 
+Starting number of INDVs **83**
 
 ## 1.Remove sites located within 5bp of any InDels.
 

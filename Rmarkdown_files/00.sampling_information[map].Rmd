@@ -1,0 +1,136 @@
+---
+title: "00.Map"
+output: github_document 
+---
+# Loading packages 
+```{r warning =FALSE, message =FALSE}
+library(ggplot2)
+library(sf)
+library(rnaturalearth)
+library(rnaturalearthdata)
+library(ggspatial)
+library(tidyverse)
+library(cowplot)
+library(grid)
+library(ggpubr)
+library(ggrepel)
+```
+
+# Loading shape data 
+```{r}
+GBR_data <- st_read("C:/Users/jc527762/OneDrive - James Cook University/PhD dissertation/Statistics_wrkshp/Maps/TS_AIMS_NESP_Torres_Strait_Features_V1b_with_GBR_Features")
+class(GBR_data)
+```
+
+# Filtering islands in Australia only 
+ Sampling 500 random reefs from the dataset so it won't be too heavy
+
+```{r}
+GBR_data_sub2 <- GBR_data |> 
+  filter(DATASET == "GBR Features" & 
+           LEVEL_1 == "Reef" & 
+           Country == "Australia" &
+           GBR_ID %in% sample(unique(GBR_data$GBR_ID)) |   
+           GBR_ID == "17001A" | # Sudbury reef
+           GBR_ID == "16044B" | # Vlassof
+           GBR_ID == "16026" |  # Tongue 
+           GBR_ID == "20308" |  # Chavuel reef
+           QLD_NAME == "Heron Island" | 
+           QLD_NAME =="Dugong (Athub) Islet"
+           #QLD_NAME == "Arlington Reef" | # Arlginton Reef
+           #GBR_ID == "16062A" |  # Pretty patches
+           #GBR_ID == "17013A" |  # Russel Island
+           #GBR_ID == "16031"  %>% # Satellite reef 
+  ) |>
+ # filter(SHAPE_AREA >= 2) %>%
+  add_row(QLD_NAME = "Cockermouth Island", X_COORD = 149.398, Y_COORD =-20.772)  |> # Cockermouth 
+  add_row(QLD_NAME = "St. Bees Island", X_COORD =149.663, Y_COORD =-20.927) |>
+  add_row(QLD_NAME = "Keswick Island", X_COORD = 149.406, Y_COORD =-20.908) # Keswick
+```
+
+```{r}
+myreefs <- GBR_data %>% 
+  filter(GBR_ID == "17001A" | # Sudbury reef
+           GBR_ID == "16044B" | # Vlassof
+           GBR_ID == "16026" | # Tongue reef
+           GBR_ID == "20308" | # Chauvel
+           QLD_NAME =="Dugong (Athub) Islet" | # Dugong
+           QLD_NAME == "Heron Island") |>  # Heron Island
+  add_row(GBR_NAME = "Cockermouth Island", X_COORD = 149.398, Y_COORD =-20.772)  |> 
+  add_row(GBR_NAME = "St. Bees Island", X_COORD =149.663, Y_COORD =-20.927) |> 
+  add_row(QLD_NAME = "Keswick Island", X_COORD = 149.406, Y_COORD =-20.908) |> 
+  mutate(label_names =c("Dugong Islet/Kagar Reef", "Tongue Reef","Sudbury Reef", "Vlassof Cay", 
+                        "Chauvel Reef (southern)", "Heron Island", "Cockermouth Island", "St. Bees Island", 
+                        "Keswick Island"))
+```
+
+
+# Putting the gbr dataset in the same coordinate system as the AUS dataset
+
+```{r}
+world <- ne_countries(scale = "medium", returnclass = "sf")
+AUS <- world %>% 
+  filter(name_long == "Australia") 
+coords <- sf::st_transform(GBR_data_sub2,
+                           crs = st_crs(AUS)$proj4string)
+
+map_aus <- ggplot(data = AUS) +
+  geom_sf(size = 0.1, fill = "#333333") +
+  coord_sf(expand = F, xlim = c(112,154), ylim = c(-45,-10)) +
+  geom_rect(aes(xmin=142, xmax=153, ymin=-25, ymax=-10),fill="transparent", color="black", linewidth=1) +
+  theme(plot.background = element_rect(fill = "white", colour = "black"),
+        panel.background = element_rect(fill = "white"),
+        panel.grid = element_blank(),
+        panel.border= element_blank(),
+        axis.text.x= element_blank(),
+        axis.text.y = element_blank(),
+        axis.ticks = element_blank())
+```
+
+```{r}
+p1.genetics <- ggplot() +
+  geom_sf(data = coords,fill = "white", color = "grey20", size = 0.5) +
+  geom_sf(data = AUS,fill = "white", color = "#333333", size = 0.1) +
+  coord_sf(xlim = c(141, 153), ylim = c(-25, -10), expand = F) + 
+  xlab("Longitude") + ylab("Latitude") +
+  
+  geom_point(data= myreefs, aes(x = X_COORD, y = Y_COORD), size =5, 
+             shape =21, 
+             fill=c("#FF9900","#FF9999","firebrick4","firebrick1","#FF66FF","#660099","#3366FF","#66CCFF","#6699FF")) + 
+  geom_label_repel(data = myreefs, aes(X_COORD, Y_COORD, label=label_names), 
+                   fill =c("#FF9900","#FF9999","firebrick4","firebrick1","#FF66FF","#660099","#3366FF","#66CCFF","#6699FF"), 
+                   size =2,
+  nudge_x = 0.7,
+  direction = "y",
+  box.padding = 0.3,
+  point.padding = 0.4) +
+  
+  
+  annotate("text", x = 144.8, y = -21, label = "AUSTRALIA", size = 7, fontface = "italic", color = "black", alpha = 0.3) +
+  theme(plot.background = element_rect(fill = "transparent", colour = NA),
+        panel.background = element_rect(fill = "transparent"),
+        panel.grid = element_blank(),
+        panel.border= element_blank(),
+        axis.text.x= element_blank(),
+        axis.text.y = element_blank(),
+        axis.ticks = element_blank()) + 
+  theme_classic() + 
+  annotation_scale(location = "bl", width_hint = 0.5) +
+  annotation_north_arrow(location = "bl", which_north = "true", 
+                         pad_x = unit(0.1, "in"), pad_y = unit(0.25, "in"),
+                         style = north_arrow_fancy_orienteering) 
+```
+
+```{r}
+map <- ggdraw() + 
+  draw_plot(p1.genetics) + 
+  draw_plot(map_aus, x=0.50,y=0.75, width=0.3, height=0.2); map
+```
+
+save plot
+
+```{r eval =FALSE, echo =TRUE}
+ggsave("C:/Users/elliott/OneDrive/JSPS_P26739/data_analysis/Popgen_and_SV/map.pdf", map, width = 11, height = 8, units = "in", dpi = 300)
+ggsave("C:/Users/elliott/OneDrive/JSPS_P26739/data_analysis/Popgen_and_SV/map.png", map, width = 11, height = 8, units = "in", dpi = 300)
+```
+
