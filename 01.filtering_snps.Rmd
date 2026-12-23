@@ -1,5 +1,5 @@
 ---
-title: "vcf_filtering"
+title: "01.filtering_snps"
 output: github_document 
 
 ---
@@ -15,9 +15,8 @@ library(ggpubr)
 ## How to query for SNPs
 
 Lets first understand how many SNPs and individuals are in our starting file before we start filtering. 
-```bash
-bcftools query -f '%POS\n' <filename.vcf.gz> | wc -l 
 
+```bash
 bcftools stats gatk.vcf.gz | grep "^SN"
 ```
 
@@ -44,53 +43,162 @@ Number of INDVs remaining **83**
 bcftools filter -e 'QD<2 | QUAL<30 | SOR>3 | FS>60 | MQ<40 | MQRankSum<-12.5 | ReadPosRankSum<-8' gatk.indel5bp.vcf.gz > gatk.indel5b.hardfilter.vcf.gz  
 ```
 
-Number of SNPs remaining **TBD**
-Number of INDVs remaining **TBD**
+Number of SNPs remaining **19,048,579**
+Number of INDVs remaining **83**
 
-## 3. Relatedness
+## 3. Retain only biallelic regions 
+
+```bash
+bcftools view -m2 -M2 -v snps -O z -o gatk.indel5bp.hardfilter.biallelic.vcf.gz gatk.indel5bp.hardfilter.vcf.gz
+```
+
+Number of SNPs remaining **18,798,459**
+Number of INDVs remaining **83**
+
+## 4. Simple repeat regions 
+
+Sites located in simple repeat regions were identified using mdust v2006.10.17 and subsequently removed
+
+```bash
+mdust reference.fna -c | cut -f1,3,4 > genome.mdust.bed 
+
+vcftools --gzvcf gatk.indel5bp.hardfilter.biallelic.vcf.gz \
+--exclude-bed genome.mdust.bed --recode --recode-INFO-all  --stdout | \
+bgzip | gatk.indel5bp.hardfilter.biallelic.mdust.vcf.gz 
+```
+
+Number of SNPs remaining **18,591,027**
+Number of INDVs remaining **83**
+
+## 5. Relatedness
 
 Check for the presence of clones, siblings, or other close familial relationships among the sequenced individuals based on pairwise kinship coefficient estimated by vcftools `--relatedness2` 
 
 ```bash
-vcftools --gzvcf gatk.indel5bp.hardfilter.vcf.gz --relatedness2 --out gatk.indel5bp.hardfilter  
+vcftools --gzvcf gatk.indel5bp.hardfilter.biallelic.mdust.vcf.gz --relatedness2 --out gatk.indel5bp.hardfilter.biallelic.mdust.rel.vcf.gz  
 ```
-There were no pairs of samples with relatedness values indicating close kinship. 
 
-Number of SNPs remaining **TBD**  
-Number of INDVs remaining **TBD**
+Several high relatedness_phi values were observed within the dataset, however, it is unlikely that these values are genuinely due to individuals being directly related to each other (although, technically not impossible). A more likely scenario is that the high relatedness_phi values are due to a combination of poor dna quailty within the sample, potential contamination, mapping issues, and the high degree of divergence that may exist within the southern GBR morph. 
 
-## 4. Monomorphic sites
+To determine if samples with high related_phi values should be removed we decided to check allele balance among samples with high relatedness_phi values, using the code below:
+
+```bash
+bcftools query -f '[%SAMPLE\t%GT\t%AD\n]' gatk.indel5bp.hardfilter.biallelic.mdust.vcf.gz \
+| awk -F'\t' '
+  $2=="0/1" || $2=="0|1" {
+    split($3,d,","); t=d[1]+d[2]
+    if (t>=10) {
+      h[$1]++; r=d[2]/t; sum[$1]+=r
+      if (r<0.3 || r>0.7) s[$1]++
+    }
+  }
+  END {for (i in h) printf "%s\t%d\t%.3f\t%.3f\n", i, h[i], sum[i]/h[i], s[i]/h[i]}' \
+| sort -k4,4gr > allele_balance.txt
+
+(printf "sample\tn_het\tmean_alt_frac\tfrac_skewed\n"; cat allele_balance.txt) | column -t | head -20
+```
+
+By looking at the mean_alt_frac and frac_skewed values we can determine the magnitude of heterozygosity within samples. Samples that were removed after analysis include LHER700, LHER701, LCHA118, LCKM163, and LCKM166.
+
+Most dna samples were obtained from flash frozen fin clips, however, some samples were obtained from fin clips after fish had spent significant time in -20C freezer rather than -80C (likely the LCKM163, and LCKM166 samples). This difference in storage conditions may have deteriorated the DNA sample quality. 
+
+In total, 8 individuals were removed from the data set; 5 individuals due to high relatedness_phi values/skewed heterozygousity including, LHER700, LHER701, LCHA118, LCKM163, LCKM166.An additional 3 individuals were removed because they originated from fish from a captive population and are not directly involved in answering questions related to this experiment, the decision was made to remove these samples at this stage of the filtering process. 
+
+```bash
+vcftools --gzvcf gatk.indel5bp.hardfilter.biallelic.mdust.vcf.gz --remove remove_bad.txt --recode --recode-INFO-all --out gatk.indel5bp.hardfilter.biallelic.mdust.rel.vcf.gz
+```
+
+
+Number of SNPs remaining **18,591,027**
+Number of INDVs remaining **75**
+
+## 6. Site depth, missing genotypes, minor allele frequency, and genotype quailty 
+
+```bash
+vcftools --gzvcf gatk.indel5bp.hardfilter.biallelic.mdust.vcf.gz \ 
+--max-missing 0.9 --min-meanDP 10 --minQ 30 --max-meanDP 33 \ 
+--minDP 5 --minGQ 20 --remove-filtered-geno-all --recode \ 
+--recode-INFO-all --stdout | \ 
+gzip > gatk.indel5bp.hardfilter.biallelic.mdust.rel.DP90gdp5gq20.vcf.gz
+```
+
+```{r warning =FALSE, message =FALSE, echo =FALSE}
+library(tidyverse)
+
+depth <- read.delim("../Popgen_and_SV_supportingfiles/.ldepth.mean")
+
+hist(depth$MEAN_DEPTH, breaks=1000, xlim=c(0,50))
+abline(v = 10, col = "red", lwd = 2, lty = 2)
+abline(v = 33, col = "red", lwd = 2, lty = 2)
+
+mean(depth$MEAN_DEPTH) # mean
+sd(depth$MEAN_DEPTH) # standard deviation
+```
+
+Let's look at where **minDP** cutoffs of 3, 5, and 8 would land. A cutoff of **5** looks like it is the most suitable. 
+
+```{r echo =FALSE, warning =FALSE, message =FALSE}
+geno.depth <- read.delim("../Popgen_and_SV_supportingfiles/.gdepth")
+
+m <- geno.depth |> 
+  select(3:85)
+
+hist(m[m <= 50], #breaks = seq(0, 50, 10),
+     main = "Genotype depth", xlab = "Reads per genotype")
+abline(v = 3, col = "indianred", lty = 2) 
+abline(v = 5, col = "red", lty = 2) 
+abline(v = 8, col = "red4", lty = 2) 
+```
+
+Number of SNPs remaining **15,632,849**
+Number of INDVs remaining **75**
+
+## 7. Monomorphic sites
 
 ```bash
 bcftools filter -e 'AC=0 || AC==AN' --threads 20 gatk.indel5bp.hardfilter.vcf.gz |gzip > gatk.filtered.vcf.gz
 
 ```
-SNPs remaining **10,466,114**
+Number of SNPs remaining **15,581,802**
+Number of INDVs remaining **75**
 
-```bash 
-vcftools --gzvcf gatk.filteredv3.vcf.gz  --depth 
-vcftools --gzvcf gatk.filteredv3.vcf.gz  --missing-indv 
-vcftools --gzvcf gatk.filteredv3.vcf.gz  --SNPdensity 10000 
+## 8. Inbreeding co-efficient 
+
+An inbreeding coefficient of <-0.05 can be used as a proxy for poor mapping. 
+
+```bash
+bcftools filter -e 'InbreedingCoeff <-0.05' gatk.indel5bp.hardfilter.biallelic.mdust.rel.DP90gdp5gq20.mono.vcf.gz | gzip > gatk.studywide.vcf.gz
 ```
 
-```{r data manipulation}
-idepth <- read_tsv("./01.data_filtering/gatk.filteredv3.idepth")
+Number of SNPs remaining **15,058,047**
+Number of INDVs remaining **75**
 
-imiss <- read_tsv("./01.data_filtering/gatk.filteredv3.imiss")
+## Mean sequencing depth and proportion of missing genotypes
 
-region.list <- factor(rep(c("CORE", "CHAUVEL","LEADING","HERON","LEADING","TORRES STRAIT","REEF HQ"), c(24, 8, 8, 8, 16, 15, 3)))
+```bash 
+vcftools --gzvcf gatk.studywide.vcf.gz  --depth 
+vcftools --gzvcf gatk.studywide.vcf.gz  --missing-indv 
+vcftools --gzvcf gatk.studywide.vcf.gz  --SNPdensity 10000  
+```
+
+```{r warning=FALSE, message =FALSE, echo =FALSE, fig.height=10, fig.width=12}
+library(tidyverse)
+library(ggpubr)
+library(patchwork)
+
+idepth <- read_tsv("../Popgen_and_SV_supportingfiles/out.idepth")
+
+imiss <- read_tsv("../Popgen_and_SV_supportingfiles/out.imiss")
+
+region.list <- factor(rep(c("Core", "Southern","Core","Southern","Core","Northern"), c(25, 7, 6, 6, 16, 15)))
 
 df <- left_join(idepth,imiss) %>%  
   tidyr::extract(INDV,into="site",regex="([^_]*)",remove = FALSE) %>% 
   mutate(region = region.list) %>%
   arrange(F_MISS) %>% 
   dplyr::mutate(rn = row_number())
-```
 
-
-```{r,fig.align='center',fig.retina=2,fig.height=10,fig.width=12}
-
-mycol=c("#455A64","#D32F2F","#00BCD4","dodgerblue", "#212121","#FF5722")
+mycol=c("#9CC4C1","#003442","#1988A2")
 
 p1 = ggplot(df) + geom_col(aes(x=reorder(INDV, rn), y=F_MISS, fill=region)) + 
   scale_fill_manual(values =mycol) + 
@@ -106,17 +214,17 @@ p2 <- ggplot(df) + geom_col(aes(x=reorder(INDV, rn), y=MEAN_DEPTH, fill=region))
   theme_pubr() + 
   theme(axis.text.x =element_blank(), legend.position ="none")
 
-plot_grid(p2,p1,nrow=2, labels = c("A","B"))
+p2 / p1 + plot_annotation(tag_levels ='A')
 ```
 
 **Figure 1:** The statistics of average coverage depth and percentage of missing genotypes in all samples 
 
 
-```{r, fig.align='center',fig.retina=2,fig.height=10,fig.width=12}
-snpden <- read_tsv("./gatk.filteredv3.snpden") %>% 
+```{r, fig.align='center',fig.retina=2,fig.height=5,fig.width=12}
+snpden <- read_tsv("../Popgen_and_SV_supportingfiles/out.snpden") %>% 
   filter(SNP_COUNT>10) 
 
-ggplot(snpden) + geom_histogram(aes(x=SNP_COUNT, y=..density..), binwidth = 5, color ="black", fill="#455A64") + 
+ggplot(snpden) + geom_histogram(aes(x=SNP_COUNT, y=..density..), binwidth = 5, color ="black", fill="#1988A2") + 
   xlab("SNP count per 10000kb") + ylab("Density") + 
   theme_classic()
 ```
@@ -126,13 +234,7 @@ ggplot(snpden) + geom_histogram(aes(x=SNP_COUNT, y=..density..), binwidth = 5, c
 
 #### Hard filtering criteria
 
-#### Note1 
-
-No threshold or cut/off was done for **Inbreeding coefficient**. When applied a large mount of SNPs were excluded from the analysis. Additionally, deeper thought needs to be given on whether or not this criteria is appropriate for _Acanthchromis polyacanthus_. _A. polyacanthus_ is a species that does not posses a pelagic larvae stage and contributes to the raising of offspring via parent care. Offspring are unlikely to leave the reef they were hatched on. Therefore, founder effects during colonization events may have had a significant impact on population genetic structure and as sea levels rose after the last glacial period and populations became cut off from each other, gene flow would have become highly restricted (if present at all). Therefore, it may not be surprising that populations have higher inbreeding coefficients than other 'natural' populations. Within this quailty filtering steps no inbreeding coefficient threshold was applied due to the unique life history traits of the species being studied.  
-
-#### Note2 
-
-THe figure below shows the hard-cut off values that were used during the quailty hard-filtering step
+The figure below shows the hard-cut off values that were used during the quality hard-filtering step. Comaprisons are made between the intial **gatk.vcf.gz** file and the final **gatk.studywide.vcf.gz** file. 
 
 
 ```bash
@@ -145,85 +247,18 @@ bcftools query -f '%MQRankSum\n' gatk.indel5bp.vcf.gz > MQRankSum_values.txt
 bcftools query -f '%ReadPosRankSum\n' gatk.indel5bp.vcf.gz > RPRS_values.txt
 ```
 ```bash
-bcftools query -f '%QD\n' gatk.filteredv3.vcf.gz > QD_values_filter.txt
-bcftools query -f '%QUAL\n' gatk.filteredv3.vcf.gz > QUAL_values_filter.txt
-bcftools query -f '%SOR\n' gatk.filteredv3.vcf.gz > SOR_values_filter.txt
-bcftools query -f '%FS\n' gatk.filteredv3.vcf.gz > FS_values_filter.txt
-bcftools query -f '%MQ\n' gatk.filteredv3.vcf.gz > MQ_values_filter.txt
-bcftools query -f '%MQRankSum\n' gatk.filteredv3.vcf.gz > MQRankSum_values_filter.txt
-bcftools query -f '%ReadPosRankSum\n' gatk.filteredv3.vcf.gz > RPRS_values_filter.txt
+bcftools query -f '%QD\n' gatk.studywide.vcf.gz > QD_values_filter.txt
+bcftools query -f '%QUAL\n' gatk.studywide.vcf.gz > QUAL_values_filter.txt
+bcftools query -f '%SOR\n' gatk.studywide.vcf.gz > SOR_values_filter.txt
+bcftools query -f '%FS\n' gatk.studywide.vcf.gz > FS_values_filter.txt
+bcftools query -f '%MQ\n' gatk.studywide.vcf.gz > MQ_values_filter.txt
+bcftools query -f '%MQRankSum\n' gatk.studywide.vcf.gz > MQRankSum_values_filter.txt
+bcftools query -f '%ReadPosRankSum\n' gatk.studywide.vcf.gz > RPRS_values_filter.txt
 ```
 
-
-```{r,fig.retina=2, fig.height=10,fig.width=12}
-QD <- read.delim("QD_values.txt") 
-colnames(QD)[1]<-"QD"
-QUAL <- read.delim("QUAL_values.txt")  
-colnames(QUAL)[1]<-"QUAL" 
-SOR  <- read.delim("SOR_values.txt")  
-colnames(SOR)[1]<-"SOR" 
-FS <- read.delim("FS_values.txt")  
-colnames(FS)[1]<-"FS" 
-MQ <- read.delim("MQ_values.txt")  
-colnames(MQ)[1]<-"MQ" 
-MQRankSum <- read.delim("MQRankSum_values.txt")
-colnames(MQRankSum)[1]<-"MQRankSum" 
-RPRS <- read.delim("RPRS_values.txt")  
-colnames(RPRS)[1]<-"RPRS"  
-
-QD_filtered <- read.delim("QD_values_filter.txt") 
-colnames(QD_filtered)[1]<-"QD" 
-QUAL_filtered  <- read.delim("QUAL_values_filter.txt") 
-colnames(QUAL_filtered)[1]<-"QUAL" 
-SOR_filtered   <- read.delim("SOR_values_filter.txt") 
-colnames(SOR_filtered)[1]<-"SOR"
-FS_filtered  <- read.delim("FS_values_filter.txt") 
-colnames(FS_filtered)[1]<-"FS"
-MQ_filtered  <- read.delim("MQ_values_filter.txt")
-colnames(MQ_filtered)[1]<-"MQ"
-MQRankSum_filtered  <- read.delim("MQRankSum_values_filter.txt") 
-colnames(MQRankSum_filtered)[1]<-"MQRankSum"
-RPRS_filtered  <- read.delim("RPRS_values_filter.txt") 
-colnames(RPRS_filtered)[1]<-"RPRS"
-
-q1 <- ggplot(QD) + geom_histogram(aes(as.numeric(x=QD), y=..density..), binwidth = 1, color="black", fill = "#455A64") + 
-  geom_histogram(data=QD_filtered, aes(x=as.numeric(QD), y=..density..), binwidth = 1, color="black", fill = "red") +
-         xlab("Quailty Depth") + ylab("Density") + 
-         theme_classic() + 
-          geom_vline(xintercept =2, linetype ="dashed", color = "red", size = 1.5)
-
-q2 <- ggplot(QUAL) + geom_histogram(aes(x=as.numeric(QUAL), y=..density..), binwidth = 10, color="black", fill = "#455A64") +
-  geom_histogram(data=QUAL_filtered, aes(x=as.numeric(QUAL), y=..density..), binwidth = 10, color="red", fill = "red") +
-         xlab("Quailty") + ylab("Density") + 
-         theme_classic() + xlim(0,5000) +
-          geom_vline(xintercept =30, linetype ="dashed", color = "red", size = 1.5)
-
-q3 <- ggplot(SOR) + geom_histogram(aes(x=as.numeric(SOR), y=..density..), binwidth = 1, color="black", fill = "#455A64") + 
-  geom_histogram(data=SOR_filtered, aes(x=as.numeric(SOR), y=..density..), binwidth = 1, color="black", fill = "red") +
-         xlab("Strand Odds Ratio") + ylab("Density") + 
-         theme_classic() + 
-          geom_vline(xintercept =3, linetype ="dashed", color = "red", size = 1.5)
-
-q4 <- ggplot(FS) + geom_histogram(aes(x=as.numeric(FS), y=..density..), binwidth = 2, color="black", fill = "#455A64") +
-  geom_histogram(data=FS_filtered, aes(x=as.numeric(FS), y=..density..), binwidth = 2, color="black", fill = "red") +
-         xlab("Disher Strand Bias") + ylab("Density") + xlim(0,100) +
-         theme_classic() + 
-          geom_vline(xintercept =60, linetype ="dashed", color = "red", size = 1.5)
-
-q5 <- ggplot(MQRankSum) + geom_histogram(aes(x=as.numeric(MQRankSum), y=..density..), binwidth = 2, color="black", fill = "#455A64") + 
-  geom_histogram(data=MQRankSum_filtered, aes(x=as.numeric(MQRankSum), y=..density..), binwidth = 2, color="black", fill = "red") + 
-  xlab("Mapping Quailty Rank Sum") + ylab("Density") + 
-         theme_classic() + 
-          geom_vline(xintercept =-12.5, linetype ="dashed", color = "red", size = 1.5)
-
-q6 <- ggplot(RPRS) + geom_histogram(aes(x=as.numeric(RPRS), y=..density..), binwidth = 2, color="black", fill = "#455A64") + 
-  geom_histogram(data=RPRS_filtered, aes(x=as.numeric(RPRS), y=..density..), binwidth = 2, color="black", fill = "red") +
-         xlab("Rank Sum Test of Alt vs. Ref read position") + ylab("Density") + 
-         theme_classic() + 
-          geom_vline(xintercept =-8, linetype ="dashed", color = "red", size = 1.5) 
-
-
-plot_grid(q1,q2,q3,q4,q5,q6, nrow=2, labels =c("QD","QUAL","SOR","FS","MQRankSum","ReadPosRankSum"))
+```{r my-figure, echo=FALSE,  fig.align="center"}
+knitr::include_graphics("../Popgen_and_SV_supportingfiles/filtering_thresholds.png")
 ```
 
+**Additional filtering for mac and linkage pruning is dependent on analysis, and therefore has not occurred at this stage of the filtering process. If needed these filtering steps will be applied when necessary at beginning of analysis** 
 

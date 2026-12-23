@@ -1,0 +1,45 @@
+---
+title: "00a.depth"
+output: github_document
+---
+
+```{r warning =FALSE, message =FALSE}
+library(tidyverse)
+```
+
+## Site depth
+
+```{r}
+depth <- read.delim("../../Popgen_and_SV_supportingfiles/.ldepth.mean")
+```
+
+```{r}
+hist(depth$MEAN_DEPTH, breaks=1000, xlim=c(0,50))
+abline(v = 10, col = "red", lwd = 2, lty = 2)
+abline(v = 33, col = "red", lwd = 2, lty = 2)
+
+mean(depth$MEAN_DEPTH)
+sd(depth$MEAN_DEPTH) 
+```
+
+## genotype depth 
+
+Note this file those not contain data from every genotype site, it was thinned (1 in 5000).
+
+```{r}
+geno.depth <- read.delim("../../Popgen_and_SV_supportingfiles/.gdepth")
+```
+
+```{r}
+m <- geno.depth |> 
+  select(3:85)
+
+hist(m[m <= 50], #breaks = seq(0, 50, 10),
+     main = "Genotype depth", xlab = "Reads per genotype")
+abline(v = 3, col = "indianred", lty = 2) 
+abline(v = 5, col = "red", lty = 2) 
+abline(v = 8, col = "red4", lty = 2) 
+
+df <- as.data.frame(round(sort(colMeans(m < 5), decreasing = TRUE)[1:83], 3))
+head(df, n=83)
+```

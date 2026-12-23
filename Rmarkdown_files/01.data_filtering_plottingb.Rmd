@@ -1,0 +1,62 @@
+---
+title: "01.data_filtering_plottingb"
+output: github_document
+---
+
+```{r  message=FALSE, warning =FALSE}
+library(tidyverse)
+library(ggpubr)
+library(patchwork)
+```
+
+
+```{r data manipulation, message=FALSE}
+idepth <- read_tsv("../../Popgen_and_SV_supportingfiles/out.idepth")
+
+imiss <- read_tsv("../../Popgen_and_SV_supportingfiles/out.imiss")
+
+region.list <- factor(rep(c("Core", "Southern","Core","Southern","Core","Northern"), c(25, 7, 6, 6, 16, 15)))
+
+df <- left_join(idepth,imiss) %>%  
+  tidyr::extract(INDV,into="site",regex="([^_]*)",remove = FALSE) %>% 
+  mutate(region = region.list) %>%
+  arrange(F_MISS) %>% 
+  dplyr::mutate(rn = row_number())
+```
+
+
+```{r,fig.align='center',fig.retina=2,fig.height=10,fig.width=12, message=FALSE, warning =FALSE}
+
+mycol=c("#9CC4C1","#003442","#1988A2")
+
+p1 = ggplot(df) + geom_col(aes(x=reorder(INDV, rn), y=F_MISS, fill=region)) + 
+  scale_fill_manual(values =mycol) + 
+  xlab("individuals") +
+  ylab("Proportion of genotypes missing") +
+  theme_pubr() + 
+  theme(legend.position = "none", axis.text.x = element_text(angle=90, size = 8))
+
+p2 <- ggplot(df) + geom_col(aes(x=reorder(INDV, rn), y=MEAN_DEPTH, fill=region)) + 
+  scale_fill_manual(values =mycol) + 
+  xlab("") + 
+  ylab("Mean Sequencing Depth") + 
+  theme_pubr() + 
+  theme(axis.text.x =element_blank(), legend.position ="none")
+
+p2 / p1 + plot_annotation(tag_levels ='A')
+```
+
+**Figure 1:** The statistics of average coverage depth and percentage of missing genotypes in all samples 
+
+
+```{r, fig.align='center',fig.retina=2,fig.height=5,fig.width=12, message=FALSE, warning =FALSE}
+snpden <- read_tsv("../../Popgen_and_SV_supportingfiles/out.snpden") %>% 
+  filter(SNP_COUNT>10) 
+
+ggplot(snpden) + geom_histogram(aes(x=SNP_COUNT, y=..density..), binwidth = 5, color ="black", fill="#1988A2") + 
+  xlab("SNP count per 10000kb") + ylab("Density") + 
+  theme_classic()
+```
+
+
+**Figure 2:** SNP distribution for all samples
