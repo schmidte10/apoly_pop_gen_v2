@@ -1,0 +1,41 @@
+---
+title: "02.population_structure"
+output: github_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE, warning = FALSE, message = FALSE)
+library(tidyverse)
+#library(ggsci)
+#library(stringi)
+#library(purrr)
+library(patchwork)
+#library(PCAviz)
+```
+
+-   [Data preparation for population structure](#data-preparation-for-population-structure)
+
+## Data preparation for population structure 
+
+Population structure was assessed i) across all populations ii) within the 'core' region of _A. polyacanthus's_ range (populations from Tongue Reef, Vlassof Cay, Sudbury Reef, Cockermouth Island, Kesick Island, and St. Bee's Island), and iii) within the southern region of _A. polyacanthus's_ range (including Chauvel Reef and Heron Island). Note that the 'core' and 'southern' regions align with 'bicolour' and 'dark' colour morphs. As the northern populations (Dugong Islet and Kagar Reef) were grouped together for the analysis, the northern region will not be assessed for population structure.
+
+In addition to filters that were applied within [01.filtering_snps](https://github.com/schmidte10/apoly_pop_gen_v2/blob/main/01.filtering_snps.md), further filtering steps for population analysis (PCA, ADMIXTURE) were performed as follows following recommendation from [Hemstrom et al., 2024](https://pubmed.ncbi.nlm.nih.gov/38877133/), with the exception of HWP. Due to the divergent nature of sampled _A. polyacanthus_ populations HWP filters were not used at risk of excluding loci out of HWP due to populations from divergent populations:
+
+### Lenient data filters 
+  * Missing data (individual) =50%; can be missing up to 50% of data within an individual 
+  * Missing data (loci) =50%; can be missing up to 50% of data at a given loci
+  * Minor allele count (MAC) >1 
+  * Linkage Disequilibrium =No filter 
+  * HWP =No filter 
+ 
+### Stringent data filters 
+  * Missing data (individual) =5%
+  * Missing data (loci) =5%
+  * Minor allele count (MAC) >1 
+  * Linkage Disequilibrium =Applied
+  * HWP =No filter 
+  
+If little difference was observed between lenient and stringent data filters results were interpreted using the **lenient** dataset to maximize data available. If results differed in interpretation based on lenient and stringent filtering, further investigation into identifying the most appropriate filtering thresholds was conducted. Details have been provided where this proved to be the case.  
+
+
+
