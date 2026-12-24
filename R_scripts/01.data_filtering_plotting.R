@@ -1,3 +1,7 @@
+# set working directory 
+setwd("/flash/RavasiU/elliott/")
+getwd()
+
 # load libraries 
 library(tidyverse)
 
@@ -7,7 +11,6 @@ files <- list.files(
   pattern = "\\.txt$",
   full.names =FALSE
 )
-files <- sub("\\.txt$","", files)
 
 # Import all files
 data <- lapply(files, read.delim, header = TRUE) 
@@ -23,13 +26,13 @@ colnames(QD_filtered)[1]<-"QD"
 colnames(QD_filtered) 
 
 # QUAL values 
-Qual<-as.data.frame(data[10])
-colnames(Qual)[1]<-"Qual"
-colnames(Qual)
+QUAL<-as.data.frame(data[10])
+colnames(QUAL)[1]<-"QUAL"
+colnames(QUAL)
 
-Qual_filtered<-as.data.frame(data[9])
-colnames(Qual_filtered)[1]<-"Qual"
-colnames(Qual_filtered) 
+QUAL_filtered<-as.data.frame(data[9])
+colnames(QUAL_filtered)[1]<-"QUAL"
+colnames(QUAL_filtered) 
 
 # SOR values 
 SOR<-as.data.frame(data[14])
@@ -66,15 +69,6 @@ colnames(MQRankSum)
 MQRankSum_filtered<-as.data.frame(data[5])
 colnames(MQRankSum_filtered)[1]<-"MQRankSum"
 colnames(MQRankSum_filtered) 
-
-# RPRS values 
-RPRS<-as.data.frame(data[12])
-colnames(RPRS)[1]<-"RPRS"
-colnames(RPRS)
-
-RPRS_filtered<-as.data.frame(data[11])
-colnames(RPRS_filtered)[1]<-"RPRS"
-colnames(RPRS_filtered) 
 
 # create plots
 
@@ -115,21 +109,91 @@ q6 <- ggplot(MQRankSum) + geom_histogram(aes(x=as.numeric(MQRankSum), y=..densit
   theme_classic() + 
   geom_vline(xintercept =-12.5, linetype ="dashed", color = "red", size = 1.5)
 
-
-# plot
-f.plot <- plot_grid(q1,q2,q3,q4,q5,q6, nrow=3, labels =c("QD","QUAL","SOR","FS","MQ","MQRankSum"))
-
-#
-ggsave(filename ="filtering.plot.pdf", 
-       plot =filtering.plot, 
-       width =12, 
-       height=7, 
-       units =12, 
+#q1
+ggsave(filename ="q1.plot.pdf", 
+       plot =q1, 
+       width =8, 
+       height=5, 
+       units ="in", 
        dpi =300)
 
-ggsave(filename ="filtering.plot.png", 
-       plot =f.plot, 
-       width =12, 
-       height=7, 
-       units =12, 
+ggsave(filename ="q1.plot.png", 
+       plot =q1, 
+       width =8, 
+       height=5, 
+       units ="in", 
+       dpi =300)
+#q2
+ggsave(filename ="q2.plot.pdf", 
+       plot =q2, 
+       width =8, 
+       height=5, 
+       units ="in", 
+       dpi =300)
+
+ggsave(filename ="q2.plot.png", 
+       plot =q2, 
+       width =8, 
+       height=5, 
+       units ="in", 
+       dpi =300)
+
+#q3
+ggsave(filename ="q3.plot.pdf", 
+       plot =q3, 
+       width =8, 
+       height=5, 
+       units ="in", 
+       dpi =300)
+
+ggsave(filename ="q3.plot.png", 
+       plot =q3, 
+       width =8, 
+       height=5, 
+       units ="in", 
+       dpi =300)
+
+#q4
+ggsave(filename ="q4.plot.pdf", 
+       plot =q4, 
+       width =8, 
+       height=5, 
+       units ="in", 
+       dpi =300)
+
+ggsave(filename ="q4.plot.png", 
+       plot =q4, 
+       width =8, 
+       height=5, 
+       units ="in", 
+       dpi =300)
+
+#q5
+ggsave(filename ="q5.plot.pdf", 
+       plot =q5, 
+       width =8, 
+       height=5, 
+       units ="in", 
+       dpi =300)
+
+ggsave(filename ="q5.plot.png", 
+       plot =q5, 
+       width =8, 
+       height=5, 
+       units ="in", 
+       dpi =300)
+
+#q6
+ggsave(filename ="q6.plot.pdf", 
+       plot =q6, 
+       width =8, 
+       height=5, 
+       units ="in", 
+       dpi =300)
+
+ggsave(filename ="q6.plot.png", 
+       plot =q6, 
+       width =8, 
+       height=5, 
+       units ="in", 
        dpi =300)
