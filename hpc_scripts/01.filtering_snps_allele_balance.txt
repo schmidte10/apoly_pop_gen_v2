@@ -1,0 +1,15 @@
+vcftools --gzvcf gatk.indel5bp.hardfilter.biallelic.mdust.DP90gdp5gq20.vcf.gz --thin 5000 --recode --recode-INFO-all --stdout | gzip > test.thinned.vcf.gz
+
+bcftools query -f '[%SAMPLE\t%GT\t%AD\n]' test.thinned.vcf.gz \
+| awk -F'\t' '
+  $2=="0/1" || $2=="0|1" {
+    split($3,d,","); t=d[1]+d[2]
+    if (t>=10) {
+      h[$1]++; r=d[2]/t; sum[$1]+=r
+      if (r<0.3 || r>0.7) s[$1]++
+    }
+  }
+  END {for (i in h) printf "%s\t%d\t%.3f\t%.3f\n", i, h[i], sum[i]/h[i], s[i]/h[i]}' \
+| sort -k4,4gr > allele_balance.txt
+
+(printf "sample\tn_het\tmean_alt_frac\tfrac_skewed\n"; cat allele_balance.txt) | column -t | head -20

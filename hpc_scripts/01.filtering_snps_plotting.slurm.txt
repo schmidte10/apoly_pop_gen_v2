@@ -1,0 +1,42 @@
+#!/bin/bash 
+#SBATCH -p compute 
+#SBATCH -t 0-6 
+#SBATCH -c 16 
+#SBATCH --mem=32G 
+#SBATCH --job-name=filtering 
+#SBATCH --output=filtering.out 
+#SBATCH --mail-type=END,FAIL 
+#SBATCH --mail-user=elliottandrew.schmidt@oist.jp 
+#SBATCH --output=/flash/RavasiU/elliott/job_%j.out
+#SBATCH --error=/flash/RavasiU/elliott/job_%j.err
+
+DIR=/flash/RavasiU/elliott
+
+module use /apps/unit/RavasiU/.modulefiles
+module load bioinfo-ugrp-modules
+
+#module load bcftools 
+#module load vcftools
+module load R
+
+#vcftools --gzvcf ${DIR}/gatk.studywide.vcf.gz  --depth --out ${DIR}/
+#vcftools --gzvcf ${DIR}/gatk.studywide.vcf.gz  --missing-indv --out ${DIR}/
+#vcftools --gzvcf ${DIR}/gatk.studywide.vcf.gz  --SNPdensity 10000 --out ${DIR}/
+
+#bcftools query -f '%QD\n' ${DIR}/gatk.vcf.gz > ${DIR}/QD_values.txt
+#bcftools query -f '%QUAL\n' ${DIR}/gatk.vcf.gz > ${DIR}/QUAL_values.txt
+#bcftools query -f '%SOR\n' ${DIR}/gatk.vcf.gz > ${DIR}/SOR_values.txt
+#bcftools query -f '%FS\n' ${DIR}/gatk.vcf.gz > ${DIR}/FS_values.txt
+#bcftools query -f '%MQ\n' ${DIR}/gatk.vcf.gz > ${DIR}/MQ_values.txt
+#bcftools query -f '%MQRankSum\n' ${DIR}/gatk.vcf.gz > ${DIR}/MQRankSum_values.txt
+#bcftools query -f '%ReadPosRankSum\n' ${DIR}/gatk.vcf.gz > ${DIR}/RPRS_values.txt
+
+#bcftools query -f '%QD\n' ${DIR}/gatk.studywide.vcf.gz > ${DIR}/QD_values_filter.t#xt
+#bcftools query -f '%QUAL\n' ${DIR}/gatk.studywide.vcf.gz > ${DIR}/QUAL_values_filter.txt
+#bcftools query -f '%SOR\n' ${DIR}/gatk.studywide.vcf.gz > ${DIR}/SOR_values_filter.txt
+#bcftools query -f '%FS\n' ${DIR}/gatk.studywide.vcf.gz > ${DIR}/FS_values_filter.txt
+#bcftools query -f '%MQ\n' ${DIR}/gatk.studywide.vcf.gz > ${DIR}/MQ_values_filter.txt
+#bcftools query -f '%MQRankSum\n' ${DIR}/gatk.studywide.vcf.gz > ${DIR}/MQRankSum_values_filter.txt
+#bcftools query -f '%ReadPosRankSum\n' ${DIR}/gatk.studywide.vcf.gz > ${DIR}/RPRS_values_filter.txt
+
+Rscript ../../../bucket/RavasiU/elliott/data_analysis/R_scripts/01.data_filtering_plotting.R
